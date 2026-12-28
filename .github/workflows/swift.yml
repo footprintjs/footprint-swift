@@ -1,0 +1,119 @@
+name: Swift package
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: macOS and iPhone Simulator
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check the shared cases and tool versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          xcodebuild -version
+          swift --version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re
+          # footprint-spec 1.0.0-rc.2, manifest SHA-256
+          # 40a29953d4d60d72bccb5889420cd71e37d2f9f26482186d4aa750394f1bff32
+          pins = {
+              "decider-fallback": "8845cd6e1839809af803af44ebd2129f9e8571df05c556bb05eae6bc54accc90",
+              "decider-first-match": "3eeee498949099b9a3acd9a98b40d81767e36784c40911f7b2d76874977bcb44",
+              "decider-second-match": "81e10c662f49f0acf3dd6582e831dbd8a82a35008a9b82d9a6d186fbb0cf1546",
+              "fork-join": "6c03fc4d5b110db3dc24c00bb82f7f726ea8b1975cf592fbb55ef9aa78434822",
+              "loop": "da5b3f29a98fc5d1e6d1dc5449d29286ee23f2beace427010b0a0c4d03517067",
+              "scope-writes": "a6faf456471664a9db59e799c5aca67f52c1ebf61307f66326684f83eaed4264",
+              "sequence": "8f08f7d94f749500e6093cbee56438f139a733b4daf86178e205a0f82f733fa7",
+              "stage-read-own-write": "eb8f2697947393762d356e8b04bf4714d43c27560f1fd33998074f909d8b0630",
+              "subflow": "91a0f83c53c09055bd1d8739f3609612e4a33dafad2f0c03447cd93a7df5f966",
+          }
+          tests = pathlib.Path("Tests/FootprintTests")
+          folder = tests / "cases"
+          if folder.is_symlink() or {p.name for p in folder.iterdir()} != {k+".json" for k in pins}:
+              raise SystemExit("Expected exactly the pinned fixtures")
+          for name, expected in pins.items():
+              path = folder / (name+".json")
+              if path.is_symlink() or not path.is_file():
+                  raise SystemExit(f"Expected a regular file for {name}")
+              body = path.read_bytes()
+              if hashlib.sha256(body).hexdigest() != expected or json.loads(body)["id"] != name:
+                  raise SystemExit(f"Fixture changed for {name}")
+          source = (tests / "SharedCases.swift").read_text()
+          args = re.search(r'@Test\(arguments:\s*\[([^\]]*)\]\)\s*func sharedCase\(', source)
+          if not args or sorted(re.findall(r'"([^"]+)"', args[1])) != sorted(pins):
+              raise SystemExit("sharedCase must exercise each pinned input exactly once")
+          print(f"Verified {len(pins)} shared inputs")
+          PY
+      - name: Test macOS debug and release
+        shell: bash
+        run: |
+          set -euo pipefail
+          for config in debug release; do
+            swift test --disable-xctest -c "$config" -Xswiftc -warnings-as-errors
+          done
+      - name: Run the package tests on an available iPhone simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/footprint-swift.XXXXXX")"
+          xcodebuild -list -json > "$work/schemes.json"
+          xcrun simctl list devices available -j > "$work/devices.json"
+          python3 - "$work" <<'PY'
+          import json, pathlib, re, subprocess, sys
+          work = pathlib.Path(sys.argv[1])
+          project = json.loads((work / "schemes.json").read_text())
+          schemes = {s for obj in project.values() if isinstance(obj, dict) for s in obj.get("schemes", [])}
+          print("Package schemes", sorted(schemes))
+          scheme = next((s for s in ("footprint-swift-Package", "Footprint", "footprint-swift") if s in schemes), None)
+          if not scheme:
+              raise SystemExit("No expected Swift package scheme")
+          show = subprocess.check_output(["xcodebuild", "-showdestinations", "-scheme", scheme], text=True)
+          eligible = show.split("Ineligible destinations", 1)[0]
+          devices = json.loads((work / "devices.json").read_text())["devices"]
+          phones = []
+          for runtime, rows in devices.items():
+              version = re.search(r'\.iOS-(\d+(?:-\d+)*)$', runtime)
+              if not version:
+                  continue
+              for row in rows:
+                  if row["name"].startswith("iPhone ") and row["udid"] in eligible and row.get("isAvailable", False):
+                      phones.append((tuple(map(int, version[1].split("-"))), row["name"], row["udid"]))
+          if not phones:
+              raise SystemExit("No available iPhone simulator supports this scheme")
+          version, name, udid = max(phones)
+          print("Selected", scheme, name, "iOS", ".".join(map(str, version)), udid)
+          (work / "scheme").write_text(scheme)
+          (work / "udid").write_text(udid)
+          PY
+          xcodebuild -scheme "$(cat "$work/scheme")" \
+            -destination "platform=iOS Simulator,id=$(cat "$work/udid")" \
+            -destination-timeout 180 -derivedDataPath "$work/build" \
+            -resultBundlePath "$work/tests.xcresult" -only-testing:FootprintTests test
+          for kind in summary tests; do
+            xcrun xcresulttool get test-results "$kind" --path "$work/tests.xcresult" > "$work/$kind.json"
+          done
+          python3 - "$work" <<'PY'
+          import json, pathlib, sys
+          work = pathlib.Path(sys.argv[1])
+          summary = json.loads((work / "summary.json").read_text())
+          print(json.dumps(summary, indent=2))
+          if summary["passedTests"] < 53 or summary["failedTests"] or summary["skippedTests"]:
+              raise SystemExit("Expected the complete simulator suite")
+          tree = json.loads((work / "tests.json").read_text())
+          if "sharedCase" not in json.dumps(tree):
+              raise SystemExit("No simulator result for the shared cases")
+          PY
