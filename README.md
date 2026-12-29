@@ -16,7 +16,7 @@ sensitive fields or encrypt saved runs.
 ## Use the library
 
 In Xcode, add `https://github.com/footprintjs/footprint-swift` as a Swift
-package and select the `Footprint` library product. The separate `footprint-chart` executable is a test adapter.
+package. Choose Exact Version `0.1.0` and select the `Footprint` library product. The separate `footprint-chart` executable is a test adapter.
 
 ```swift
 import Footprint
@@ -65,7 +65,9 @@ child records. They also verify that each result survives a JSON round trip.
 
 For independent replay, put [footprint-spec](https://github.com/footprintjs/footprint-spec)
 beside this package or set `FOOTPRINT_SPEC` to its absolute path. Use the
-1.0.0-rc.2 cases and Node.js 22 or later.
+v1.0.0 tag and Node.js 22 or later. Its nine core fixtures match the
+earlier release candidate byte for byte. The comparison below checks the
+stable manifest digest before running the optional scenarios.
 
 ```sh
 npm --prefix "${FOOTPRINT_SPEC:-../footprint-spec}/runners/typescript" ci --ignore-scripts
@@ -76,7 +78,7 @@ node scripts/scenarios.mjs
 The [bridge](scripts/verify.mjs) builds the CLI and sends it only the chart
 array. Expected results stay with the shared verifier. To test a prebuilt
 binary, set `FOOTPRINT_CHART` to its absolute path. The second script needs
-the 1.0.0-rc.2 bundle. It checks
+the 1.0.0 bundle. It checks
 the original charts and all replay positions, three arithmetic inputs, three
 approvals, both explicit fork policies, two array policies and the four
 multi-stage resume scenarios in both live and restart modes. The default

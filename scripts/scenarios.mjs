@@ -14,7 +14,7 @@ const library = name => import(pathToFileURL(join(spec, 'runners/typescript', na
 const { load } = await library('bundle.mjs');
 const judge = await library('judge.mjs');
 const { resumeCase } = await library('resume.mjs');
-const pin = '40a29953d4d60d72bccb5889420cd71e37d2f9f26482186d4aa750394f1bff32';
+const pin = 'be30853ed43ab35f5ad6a7874949c08ecfd2e5845110bbc455a8fb5e6f3e986b';
 const bundle = load(spec, pin);
 const binary = process.env.FOOTPRINT_CHART ?? '.build/debug/footprint-chart';
 const claims = ['integer-flow', 'integer-flow-zero', 'integer-flow-negative',
