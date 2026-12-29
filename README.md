@@ -117,3 +117,7 @@ final state, actual callback counts and replay.
 The [test workflow](.github/workflows/swift.yml) exercises macOS and an
 iPhone simulator. A passing simulator run covers the package tests. Check
 backgrounding, termination and recovery separately in your app on a device.
+
+## License
+
+Available under the [MIT license](LICENSE).
