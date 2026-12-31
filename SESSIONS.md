@@ -129,3 +129,13 @@ Refusing an answer still discards the attempted reply's edits. Cancellation
 and invalid saves do not publish a new result. Other branches can keep work
 already accepted before cancellation. A failed batch never maps unfinished
 items to its destination. No checkpoint conversion is needed.
+
+## Array merge migration
+
+Finish affected sessions on 0.1.0 and use a new application revision when
+deploying the updated merge rules. Restoring a pause retains the pending
+edits as they were calculated by the original engine. For example, a prompt
+that merged an object over a nested list in 0.1.0 saved only the new fields.
+Replaying the patch with the updated rules also preserves numbered entries.
+Using a new revision rejects the old save with `SessionError.changedFlow`.
+The checkpoint format is unchanged.
