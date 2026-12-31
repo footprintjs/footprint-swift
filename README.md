@@ -16,7 +16,7 @@ sensitive fields or encrypt saved runs.
 ## Use the library
 
 In Xcode, add `https://github.com/footprintjs/footprint-swift` as a Swift
-package. Choose Exact Version `0.1.0` and select the `Footprint` library product. The separate `footprint-chart` executable is a test adapter.
+package. Choose Exact Version `0.2.0` and select the `Footprint` library product. The separate `footprint-chart` executable is a test adapter.
 
 ```swift
 import Footprint
