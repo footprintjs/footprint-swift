@@ -29,28 +29,6 @@ enum Parallel: Sendable {
   }
 }
 
-// Swift treats canonically equivalent spellings as equal. A JSON reader
-// distinguishes them, both in string values and in nested object keys.
-private extension Value {
-  func matchesRecord(_ other: Value) -> Bool {
-    switch (self, other) {
-    case (.string(let a), .string(let b)):
-      return a.utf8.elementsEqual(b.utf8)
-    case (.array(let a), .array(let b)):
-      return a.elementsEqual(b) { $0.matchesRecord($1) }
-    case (.object(let a), .object(let b)):
-      guard a.count == b.count else { return false }
-      return a.allSatisfy { key, value in
-        guard let index = b.index(forKey: key) else { return false }
-        let field = b[index]
-        return key.utf8.elementsEqual(field.key.utf8) && value.matchesRecord(field.value)
-      }
-    default:
-      return self == other
-    }
-  }
-}
-
 /// The state common to every member is read only. A branch that resumes sees
 /// the same parent it had at entry, even if a sibling finished before the save.
 struct GroupPlan: Sendable {

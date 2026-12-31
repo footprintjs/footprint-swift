@@ -114,7 +114,8 @@ Only explicit question stages pause durably. A question can run in a loop,
 a mounted child, an item or a named flow within a fork. See [parallel
 reviews](PARALLEL.md) for how to resume these groups. The app owns iOS
 lifecycle events and storage. The current reader accepts private save
-versions 1 and 2. Earlier readers cannot open version 2 saves.
+versions 1, 2 and 3. New saves use version 3. Readers from 0.1.0 cannot
+open them.
 
 ## Failed branch migration
 
@@ -129,3 +130,20 @@ Refusing an answer still discards the attempted reply's edits. Cancellation
 and invalid saves do not publish a new result. Other branches can keep work
 already accepted before cancellation. A failed batch never maps unfinished
 items to its destination. No checkpoint conversion is needed.
+
+## Array merge migration
+
+Keep the original checkpoint and load it with the same flow and revision.
+When a question from 0.1.0 is waiting, the engine keeps the prompt and its
+pending values. It checks that each saved merge can produce the saved value.
+If only the old rules match, the resumed record stores that value as a
+`set` with the original read keys. Other merges keep their patches.
+
+For example, merging an object over a nested list in 0.1.0 kept only the new
+fields. A fresh merge also keeps the list's numbered fields. The resumed
+record now replays the result the user saw, even in a waiting sibling.
+A conflicting saved merge throws `SessionError.invalidCheckpoint`.
+
+Redisplaying a question or refusing an answer keeps the original bytes.
+The next question uses the new save format. Keep earlier history segments
+with their original reader. Restoring a checkpoint does not rewrite them.

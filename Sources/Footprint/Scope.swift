@@ -62,31 +62,12 @@ public struct Scope: Sendable {
     try write(key, .append, value: .array(old + tail), delta: .array(tail))
   }
 
+  /// Merge an object patch recursively. An existing list contributes its
+  /// numbered entries. List fields in the patch use ordered union when both
+  /// sides are lists and the incoming list is nonempty.
   public mutating func merge(_ key: String, _ patch: State) throws {
-    guard case .object(let base) = values[key] ?? .object([:]) else {
-      throw FlowError.typeMismatch(key)
-    }
-    let merged = try Self.mergeFields(base, patch)
+    let merged = try mergingObject(patch, into: values[key])
     try write(key, .merge, value: .object(merged), delta: .object(patch))
-  }
-
-  private static func mergeFields(_ base: State, _ patch: State) throws -> State {
-    var result = base
-    for (key, value) in patch {
-      if let index = base.index(forKey: key), !base[index].key.utf8.elementsEqual(key.utf8) {
-        throw FlowError.typeMismatch("Distinct merge keys have equivalent Unicode spellings")
-      }
-      switch value {
-      case .object(let nested):
-        let previous: State
-        if case .object(let fields) = base[key] { previous = fields } else { previous = [:] }
-        result[key] = .object(try mergeFields(previous, nested))
-      case .array:
-        throw FlowError.typeMismatch("Use append or set for \(key)")
-      default: result[key] = value
-      }
-    }
-    return result
   }
 
   private mutating func write(_ key: String, _ requested: Verb, value: Value?, delta: Value? = nil)

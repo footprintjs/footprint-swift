@@ -92,7 +92,8 @@ suffix such as `@4` to preserve earlier records. The parent keeps the latest
 mapped output. Single fixed or lazy subflow mounts still allow one visit per
 parent run.
 
-Swift reads W06 private checkpoints and emits version 2. A new checkpoint
+Swift reads private checkpoints from versions 1 through 3 and writes
+[version 3](SESSIONS.md#array-merge-migration). A new checkpoint
 keeps unfinished work, completed outputs and the next item to admit. The
 separate history segments and cross-process ownership rules in the session
 guide still apply. These checks cover macOS process restarts. Validate app

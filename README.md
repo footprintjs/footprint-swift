@@ -16,7 +16,7 @@ sensitive fields or encrypt saved runs.
 ## Use the library
 
 In Xcode, add `https://github.com/footprintjs/footprint-swift` as a Swift
-package. Choose Exact Version `0.1.0` and select the `Footprint` library product. The separate `footprint-chart` executable is a test adapter.
+package. Choose Exact Version `0.2.0` and select the `Footprint` library product. The separate `footprint-chart` executable is a test adapter.
 
 ```swift
 import Footprint
@@ -99,7 +99,18 @@ final state, actual callback counts and replay.
   Once another decoder has combined the keys, the library cannot recover them.
 - A stage sees its pending writes and commits after success. The scope offers
   `set`, `merge`, `append` and `delete`. A JSON null remains distinct from an
-  absent key. Use `append` or `set` for arrays. Merge patches cover object fields.
+  absent key. Use `append` to extend a list with every supplied entry and `set`
+  to replace it. The `merge` method accepts an object patch. It preserves
+  untouched fields and merges nested objects recursively. When applying an
+  object over a list, the existing indices become fields named `"0"`, `"1"`
+  and so on. An object patch over a scalar starts with an empty object.
+- Within a merge patch, an empty list clears the field. A new list keeps
+  duplicates. When both values are lists and the incoming one is nonempty,
+  the first occurrence of each primitive wins in order, old entries first.
+  Objects and lists retain every occurrence. For example, merging `[1, 1, 2]`
+  into a missing field keeps all three entries. Merging it into `[]` gives
+  `[1, 2]`. See the [shared cases](https://github.com/footprintjs/footprint-spec/tree/6a7ef88a5f896fe0bdb3e8bebb50b8199468d817/runners/typescript/array-merge)
+  and the [0.1.0 upgrade note](SESSIONS.md#array-merge-migration).
 - Reads are explicit. Each write records the distinct top-level keys read
   earlier in that stage. This alone cannot establish how a value was derived.
 - A fork assigns IDs in declaration order and collects task results as they
