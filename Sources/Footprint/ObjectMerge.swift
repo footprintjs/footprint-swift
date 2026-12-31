@@ -1,11 +1,16 @@
+// Only the private restore path uses the older rules to verify a saved result.
+enum ObjectMergeRules { case current, legacy }
+
 /// Object patches are applied recursively. Each field retains its original
 /// patch in the record, even when a previous list supplies numbered fields.
-func mergingObject(_ patch: State, into previous: Value?) throws -> State {
+func mergingObject(
+  _ patch: State, into previous: Value?, rules: ObjectMergeRules = .current
+) throws -> State {
   var result: State
   switch previous {
   case .object(let fields):
     result = fields
-  case .array(let items):
+  case .array(let items) where rules == .current:
     result = Dictionary(uniqueKeysWithValues: items.enumerated().lazy.map { (String($0.offset), $0.element) })
   default:
     result = [:]
@@ -17,8 +22,9 @@ func mergingObject(_ patch: State, into previous: Value?) throws -> State {
     }
     switch value {
     case .object(let nested):
-      result[key] = .object(try mergingObject(nested, into: result[key]))
+      result[key] = .object(try mergingObject(nested, into: result[key], rules: rules))
     case .array(let incoming):
+      guard rules == .current else { throw SessionError.invalidCheckpoint }
       if !incoming.isEmpty, case .array(let old) = result[key] {
         result[key] = .array(orderedUnion(old, incoming))
       } else {

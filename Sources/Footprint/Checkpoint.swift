@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 
 private struct Envelope: Codable {
+  static let currentVersion = 3
   let version: Int
   let revision: String
   let chart: Data
@@ -11,7 +12,8 @@ private struct Envelope: Codable {
 extension Flow {
   func save(_ execution: Execution, revision: String) throws -> Data {
     let envelope = Envelope(
-      version: 2, revision: revision, chart: try identity(), execution: execution)
+      version: Envelope.currentVersion, revision: revision, chart: try identity(),
+      execution: execution)
     let encoder = JSONEncoder()
     encoder.userInfo[.checkpoint] = true
     let payload = try encoder.encode(envelope)
@@ -35,7 +37,7 @@ extension Flow {
     guard let header = try? decoder.decodeFootprint(Header.self, from: payload) else {
       throw SessionError.invalidCheckpoint
     }
-    guard (1...2).contains(header.version) else { throw SessionError.unsupportedVersion }
+    guard (1...Envelope.currentVersion).contains(header.version) else { throw SessionError.unsupportedVersion }
     guard let saved = try? decoder.decode(Envelope.self, from: payload) else {
       throw SessionError.invalidCheckpoint
     }
@@ -44,8 +46,9 @@ extension Flow {
     }
     try saved.execution.validateEnvelope(version: header.version)
     try validateCursor(saved.execution)
-    return try FlowSession(
-      flow: self, revision: revision, restored: saved.execution, bytes: checkpoint)
+    var execution = saved.execution
+    try execution.restorePendingMerges(allowLegacy: saved.version < 3)
+    return try FlowSession(flow: self, revision: revision, restored: execution, bytes: checkpoint)
   }
 
   /// Wiring and map keys are stable. A changed closure requires a new host revision.

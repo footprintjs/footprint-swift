@@ -114,7 +114,8 @@ Only explicit question stages pause durably. A question can run in a loop,
 a mounted child, an item or a named flow within a fork. See [parallel
 reviews](PARALLEL.md) for how to resume these groups. The app owns iOS
 lifecycle events and storage. The current reader accepts private save
-versions 1 and 2. Earlier readers cannot open version 2 saves.
+versions 1, 2 and 3. New saves use version 3. Readers from 0.1.0 cannot
+open them.
 
 ## Failed branch migration
 
@@ -132,10 +133,17 @@ items to its destination. No checkpoint conversion is needed.
 
 ## Array merge migration
 
-Finish affected sessions on 0.1.0 and use a new application revision when
-deploying the updated merge rules. Restoring a pause retains the pending
-edits as they were calculated by the original engine. For example, a prompt
-that merged an object over a nested list in 0.1.0 saved only the new fields.
-Replaying the patch with the updated rules also preserves numbered entries.
-Using a new revision rejects the old save with `SessionError.changedFlow`.
-The checkpoint format is unchanged.
+Keep the original checkpoint and load it with the same flow and revision.
+When a question from 0.1.0 is waiting, the engine keeps the prompt and its
+pending values. It checks that each saved merge can produce the saved value.
+If only the old rules match, the resumed record stores that value as a
+`set` with the original read keys. Other merges keep their patches.
+
+For example, merging an object over a nested list in 0.1.0 kept only the new
+fields. A fresh merge also keeps the list's numbered fields. The resumed
+record now replays the result the user saw, even in a waiting sibling.
+A conflicting saved merge throws `SessionError.invalidCheckpoint`.
+
+Redisplaying a question or refusing an answer keeps the original bytes.
+The next question uses the new save format. Keep earlier history segments
+with their original reader. Restoring a checkpoint does not rewrite them.

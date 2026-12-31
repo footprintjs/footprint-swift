@@ -5,7 +5,7 @@ import Testing
 
 // A valid checksum alone cannot prove the shape is usable. Exercise the
 // version and cursor validators independently of accidental damage.
-private func edited(
+func editedCheckpoint(
   _ bytes: Data, _ change: (inout [String: Any]) throws -> Void
 ) throws -> Data {
   let payload = bytes.dropFirst(SHA256.byteCount)
@@ -28,11 +28,11 @@ private func edited(
     Issue.record("missing question")
     return
   }
-  let future = try edited(saved.checkpoint) { $0["version"] = 99 }
+  let future = try editedCheckpoint(saved.checkpoint) { $0["version"] = 99 }
   #expect(throws: SessionError.unsupportedVersion) { try flow.restore(future, revision: "v") }
 
   for key in ["generation", "stage", "frames", "pc", "address", "mount"] {
-    let data = try edited(saved.checkpoint) { envelope in
+    let data = try editedCheckpoint(saved.checkpoint) { envelope in
       var cursor = try #require(envelope["execution"] as? [String: Any])
       var frames = try #require(cursor["frames"] as? [[String: Any]])
       switch key {
@@ -127,7 +127,7 @@ private func edited(
     try make(1).restore(wait.checkpoint, revision: "v")
   }
   for variant in ["next", "name", "address", "missing", "swapped", "budget"] {
-    let malformed = try edited(wait.checkpoint) { envelope in
+    let malformed = try editedCheckpoint(wait.checkpoint) { envelope in
       var root = try #require(envelope["execution"] as? [String: Any])
       var group = try #require(root["parallel"] as? [String: Any])
       var waiting = try #require(group["waiting"] as? [String: [String: Any]])
